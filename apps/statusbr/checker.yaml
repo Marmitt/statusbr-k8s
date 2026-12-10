@@ -26,6 +26,38 @@ spec:
         runAsGroup: 999
         seccompProfile:
           type: RuntimeDefault
+      # Kubernetes has no depends_on: every pod starts at once, and the
+      # checker crashed when it started before the database (incident of
+      # 10 Dec). This runs first and waits until the database accepts
+      # connections. It gives up after 5 minutes, so a real problem still
+      # shows up as a failing pod instead of waiting forever.
+      initContainers:
+        - name: wait-for-db
+          image: statusbr-app
+          command:
+            - python
+            - -c
+            - |
+              import socket, sys, time
+              for _ in range(150):
+                  try:
+                      socket.create_connection(("db", 5432), timeout=2).close()
+                      sys.exit(0)
+                  except OSError:
+                      time.sleep(2)
+              sys.exit("database not reachable after 5 minutes")
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
       containers:
         - name: checker
           image: statusbr-app
