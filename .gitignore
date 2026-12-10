@@ -1,0 +1,20 @@
+# Private: notes, assistant context, local settings
+CLAUDE.md
+notes/
+.claude/
+
+# Secrets and cluster access: never in git
+.env
+*.env
+kubeconfig*
+*.kubeconfig
+*-secret.yaml
+*.key
+*.pem
+age.agekey
+
+# Local leftovers
+.DS_Store
+.venv/
+__pycache__/
+*.tgz
