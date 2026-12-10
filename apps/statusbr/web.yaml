@@ -66,6 +66,25 @@ spec:
                   key: WEB_PASSWORD
           # /healthz does not touch the database. Right for liveness: if
           # Postgres is down, restarting the web app would not fix anything.
+          # Right for readiness too: if it touched the database, one slow
+          # moment of Postgres would take every web pod out at once.
+          #
+          # But that let release drill 2 (10 Dec) through: a wrong database
+          # host passed /healthz, replaced the good pods, and every page failed
+          # for 7 minutes. So the startup probe loads the real page, which
+          # needs the database, once when the pod starts. A release that
+          # cannot reach the database never becomes Ready, and the rollout
+          # stops with the old pods still serving. After startup, only the
+          # two light probes below run.
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            # 24 x 5 s = 2 minutes for the database to come up (for example
+            # when the whole cluster starts) before the container is restarted.
+            failureThreshold: 24
           readinessProbe:
             httpGet:
               path: /healthz
