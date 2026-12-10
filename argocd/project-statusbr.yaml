@@ -1,0 +1,36 @@
+# What Argo CD is allowed to do for StatusBR. Argo CD's controller has full
+# admin rights over the cluster by design; this project is the guardrail
+# that limits what it will actually deploy from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: statusbr
+  namespace: argocd
+spec:
+  description: StatusBR on the local cluster
+  # Only this repo.
+  sourceRepos:
+    - https://github.com/Marmitt/statusbr-k8s.git
+  # Only this cluster, only this namespace.
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: statusbr
+  # Only these kinds. Not on the list, so refused even if committed:
+  #   Secret (passwords never come from Git),
+  #   Role / RoleBinding / ServiceAccount (Git cannot hand out permissions).
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: networking.k8s.io
+      kind: Ingress
+    - group: networking.k8s.io
+      kind: NetworkPolicy

@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd
+  labels:
+    # Argo CD's own pods already carry all the locks (non-root, read-only,
+    # no capabilities, no privilege escalation, seccomp), so the strictest
+    # Pod Security level can be enforced here too.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted

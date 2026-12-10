@@ -1,0 +1,23 @@
+# The instruction to Argo CD: keep the cluster equal to apps/statusbr on the
+# main branch of this repo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: statusbr
+  namespace: argocd
+spec:
+  project: statusbr
+  source:
+    repoURL: https://github.com/Marmitt/statusbr-k8s.git
+    targetRevision: main
+    path: apps/statusbr
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: statusbr
+  syncPolicy:
+    automated:
+      # Something removed from Git is removed from the cluster too.
+      prune: true
+      # A change made by hand in the cluster is put back to what Git says.
+      # So to take a test site "down", change Git, not the cluster.
+      selfHeal: true
