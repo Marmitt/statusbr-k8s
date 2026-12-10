@@ -36,7 +36,7 @@ configMapGenerator:
 images:
   - name: statusbr-app
     newName: localhost:5001/statusbr-app
-    newTag: f344e47
+    newTag: f344e74
   - name: statusbr-db
     newName: localhost:5001/statusbr-db
     newTag: f344e74
