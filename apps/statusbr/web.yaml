@@ -51,7 +51,7 @@ spec:
               containerPort: 8000
           env:
             - name: POSTGRES_HOST
-              value: postgres
+              value: db
             - name: POSTGRES_PORT
               value: "5432"
             - name: POSTGRES_DB
