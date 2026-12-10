@@ -1,0 +1,40 @@
+# Local k3s cluster for StatusBR, run by k3d inside Docker Desktop.
+# Create:  k3d cluster create --config cluster/k3d.yaml
+# Delete:  k3d cluster delete statusbr
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: statusbr
+
+# One control-plane node and one worker. Two nodes are the minimum to see
+# pods spread across nodes and to drain a node; a third would cost RAM
+# that an 8 GB Mac does not have to spare.
+servers: 1
+agents: 1
+
+# Pinned, so every rebuild gets the same Kubernetes. 1.36 matches the
+# local kubectl client (kubectl supports one minor version either way).
+image: rancher/k3s:v1.36.7-k3s1
+
+# The Kubernetes API listens on localhost only. k3d's default is every
+# network interface, which would let other devices on the Wi-Fi reach it.
+kubeAPI:
+  hostIP: "127.0.0.1"
+  hostPort: "6550"
+
+ports:
+  # Web traffic: localhost:8080 on the Mac -> port 80 on the cluster's
+  # load balancer -> Traefik, the ingress controller that k3s ships with.
+  - port: 127.0.0.1:8080:80
+    nodeFilters:
+      - loadbalancer
+
+options:
+  k3d:
+    wait: true
+    timeout: "180s"
+  kubeconfig:
+    # Writes the cluster's credentials to ~/.kube/config (outside the
+    # project folder, so they never reach git or iCloud).
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true
