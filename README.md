@@ -10,7 +10,7 @@ StatusBR runs live on one AWS server with Docker Compose, and that is the right 
 
 - [x] **1. Local cluster:** k3s v1.36 through k3d, one server node and one agent node, reachable from localhost only
 - [x] **2. The app as manifests:** Postgres (StatefulSet with a persistent volume), web and checker (Deployments), Service, Ingress, probes, requests and limits, network policies
-- [ ] **3. Argo CD:** watches this repo and keeps the cluster equal to it (in progress)
+- [x] **3. Argo CD:** watches this repo and keeps the cluster equal to it. A release is a commit; Argo CD notices it within about 6 minutes (it polls GitHub, because nothing in the cluster is reachable from the internet for a webhook) and undoes manual changes in about a second
 - [ ] **4.** Ship a broken release on purpose and roll it back
 - [ ] **5.** Break things on purpose (DNS, memory, network policy), one postmortem each
 - [ ] **6.** Diagram, and what Kubernetes added versus Compose
