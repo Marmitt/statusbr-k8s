@@ -1,0 +1,42 @@
+# Everything StatusBR needs in the cluster, applied as one unit:
+#   kubectl apply -k apps/statusbr     (step 3: Argo CD does this instead)
+# The database passwords are NOT here: scripts/create-db-secret.sh makes them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: statusbr
+
+resources:
+  - namespace.yaml
+  - network-policies.yaml
+  - db.yaml
+  - web.yaml
+  - checker.yaml
+  - test-sites.yaml
+  - ingress.yaml
+
+# ConfigMaps built from files. Kustomize adds a hash of the content to each
+# name, so changing a file changes the name and the pods using it restart
+# with the new version automatically.
+configMapGenerator:
+  - name: sites
+    files:
+      - files/sites.py
+  # Copied from ../govwatch/db/init (same schema and roles as Compose).
+  # Keep in sync if StatusBR's schema changes.
+  - name: db-init
+    files:
+      - files/db-init/01-schema.sql
+      - files/db-init/02-roles.sh
+  - name: test-site
+    files:
+      - files/test-site/index.html
+
+# The one place that says which version runs. A new release (or a rollback)
+# is a one-line change here: the StatusBR commit id.
+images:
+  - name: statusbr-app
+    newName: localhost:5001/statusbr-app
+    newTag: f344e74
+  - name: statusbr-db
+    newName: localhost:5001/statusbr-db
+    newTag: f344e74

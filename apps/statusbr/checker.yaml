@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checker
+  labels:
+    app.kubernetes.io/name: checker
+spec:
+  # Exactly one: two checkers would check every site twice as often.
+  replicas: 1
+  strategy:
+    # Recreate stops the old checker before starting the new one. A rolling
+    # update would briefly run two, breaking the politeness rule.
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: checker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: checker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: checker
+          image: statusbr-app
+          command: ["python", "checker.py", "--loop"]
+          env:
+            - name: POSTGRES_HOST
+              value: db
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              value: statusbr
+            - name: CHECKER_USER
+              value: checker
+            # Only its own insert-only role's password.
+            - name: CHECKER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: statusbr-db
+                  key: CHECKER_PASSWORD
+          # No probes: the checker serves nothing, so there is nothing to ask.
+          # If it crashes, the container exits and Kubernetes restarts it.
+          # Known gap: a checker that hangs without exiting is not noticed.
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: sites
+              mountPath: /app/sites.py
+              subPath: sites.py
+              readOnly: true
+      volumes:
+        - name: sites
+          configMap:
+            name: sites

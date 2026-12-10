@@ -1,0 +1,148 @@
+# Two fake "government sites" inside the cluster, so the cluster's checker
+# never sends a request to the real ones (the AWS checker already does).
+# Scale one to 0 to make it "go down" and watch StatusBR notice.
+# They reuse the StatusBR image (Python's built-in web server), so there is
+# no extra image to download or trust.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-site-a
+  labels:
+    app.kubernetes.io/name: test-site-a
+    app.kubernetes.io/component: test-site
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: test-site-a
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: test-site-a
+        app.kubernetes.io/component: test-site
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: site
+          image: statusbr-app
+          command: ["python", "-m", "http.server", "8080", "--directory", "/srv"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: page
+              mountPath: /srv
+              readOnly: true
+      volumes:
+        - name: page
+          configMap:
+            name: test-site
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-site-a
+  labels:
+    app.kubernetes.io/name: test-site-a
+spec:
+  selector:
+    app.kubernetes.io/name: test-site-a
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-site-b
+  labels:
+    app.kubernetes.io/name: test-site-b
+    app.kubernetes.io/component: test-site
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: test-site-b
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: test-site-b
+        app.kubernetes.io/component: test-site
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: site
+          image: statusbr-app
+          command: ["python", "-m", "http.server", "8080", "--directory", "/srv"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: page
+              mountPath: /srv
+              readOnly: true
+      volumes:
+        - name: page
+          configMap:
+            name: test-site
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-site-b
+  labels:
+    app.kubernetes.io/name: test-site-b
+spec:
+  selector:
+    app.kubernetes.io/name: test-site-b
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

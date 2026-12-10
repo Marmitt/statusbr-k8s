@@ -1,0 +1,21 @@
+# The receptionist's instructions: every web request goes to the web Service.
+# Traefik (built into k3s) applies them. Reachable at http://localhost:8080
+# on the Mac only.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http

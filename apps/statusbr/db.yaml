@@ -1,0 +1,143 @@
+# Postgres: a StatefulSet, because a database needs a stable name and its own
+# disk that survives restarts. A Deployment treats pods as interchangeable.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  labels:
+    app.kubernetes.io/name: db
+spec:
+  # Headless (no virtual IP): the name "db" points straight at the pod.
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: db
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  labels:
+    app.kubernetes.io/name: db
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: db
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: db
+    spec:
+      # Postgres never talks to the Kubernetes API, so it gets no API token.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # Numeric, because Kubernetes cannot check that a user *name* like
+        # "postgres" is not root. 70 is postgres in the Alpine image.
+        runAsUser: 70
+        runAsGroup: 70
+        # Docker applies its default seccomp filter on its own; Kubernetes
+        # does not, so it is switched on here.
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: statusbr-db
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: statusbr
+            - name: POSTGRES_DB
+              value: statusbr
+            # A folder inside the volume, not the volume's top level.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            # Only these come from the Secret.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: statusbr-db
+                  key: POSTGRES_PASSWORD
+            - name: CHECKER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: statusbr-db
+                  key: CHECKER_PASSWORD
+            - name: WEB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: statusbr-db
+                  key: WEB_PASSWORD
+          # Ready = accepting connections. Until then, no traffic is sent.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Alive = not stuck. Patient (one minute of failures) so a slow
+          # start or heavy load does not get the database restarted.
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # requests: what the scheduler reserves on a node.
+          # limits: the ceiling. Above the memory limit the container is
+          # killed (OOMKilled); above the CPU limit it is slowed down.
+          # The limits match Compose.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        # The only writable places besides the data volume, kept in memory
+        # (like the tmpfs mounts in Compose).
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        # Schema and limited roles, run once when the database is created.
+        - name: init
+          configMap:
+            name: db-init
+            defaultMode: 0555
+  # Each pod of the StatefulSet gets its own disk, kept when the pod restarts.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

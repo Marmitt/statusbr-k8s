@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: statusbr
+  labels:
+    # Pod Security Admission, built into Kubernetes: the API server refuses
+    # any pod in this namespace that breaks the "restricted" standard (runs
+    # as root, keeps capabilities, allows privilege escalation, no seccomp).
+    # A guardrail: a future manifest cannot quietly drop the locks.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted

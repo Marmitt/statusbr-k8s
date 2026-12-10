@@ -1,6 +1,6 @@
 # Local k3s cluster for StatusBR, run by k3d inside Docker Desktop.
-# Create:  k3d cluster create --config cluster/k3d.yaml
-# Delete:  k3d cluster delete statusbr
+# Create:  scripts/cluster-up.sh   (registry first, then this cluster)
+# Delete:  k3d cluster delete statusbr   (the registry and its images stay)
 apiVersion: k3d.io/v1alpha5
 kind: Simple
 metadata:
@@ -29,10 +29,37 @@ ports:
     nodeFilters:
       - loadbalancer
 
+registries:
+  # The local image registry, created by scripts/cluster-up.sh outside the
+  # cluster so its images survive a cluster delete.
+  use:
+    - k3d-statusbr-registry:5001
+  # The Mac pushes to localhost:5001. This mirror lets the cluster pull the
+  # same name, so one image name works everywhere.
+  config: |
+    mirrors:
+      "localhost:5001":
+        endpoint:
+          - http://k3d-statusbr-registry:5000
+
 options:
   k3d:
     wait: true
     timeout: "180s"
+  k3s:
+    extraArgs:
+      # Encrypt Secrets inside the cluster's datastore. The key sits on the
+      # same node, so this protects copies of the datastore (backups,
+      # snapshots), not someone who already controls the node.
+      - arg: --secrets-encryption
+        nodeFilters:
+          - server:*
+      # At most 512 processes per pod, so a fork bomb or runaway program
+      # cannot freeze the node. Same idea as pids_limit in Compose.
+      - arg: --kubelet-arg=pod-max-pids=512
+        nodeFilters:
+          - server:*
+          - agent:*
   kubeconfig:
     # Writes the cluster's credentials to ~/.kube/config (outside the
     # project folder, so they never reach git or iCloud).
