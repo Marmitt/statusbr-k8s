@@ -12,10 +12,11 @@ StatusBR runs live on one AWS server with Docker Compose, and that is the right 
 - [x] **2. The app as manifests:** Postgres (StatefulSet with a persistent volume), web and checker (Deployments), Service, Ingress, probes, requests and limits, network policies
 - [x] **3. Argo CD:** watches this repo and keeps the cluster equal to it. A release is a commit; Argo CD notices it within about 6 minutes (it polls GitHub, because nothing in the cluster is reachable from the internet for a webhook) and undoes manual changes in about a second
 - [x] **4. Broken releases on purpose, rolled back with `git revert`:** see [Release drills](#release-drills). Automatic rollback (Argo Rollouts canary) is on the later list
-- [ ] **5.** Break things on purpose (DNS, memory, network policy), one postmortem each. Postmortems so far:
-  - [Logs and exec failed on one node after a restart](docs/postmortems/2026-12-11-node-addresses-after-restart.md) (unplanned)
+- [x] **5. Broken on purpose, one postmortem each:**
   - [Cluster DNS down, every page failed for 8 minutes](docs/postmortems/2026-12-11-dns-down.md)
   - [The database was killed for using too much memory](docs/postmortems/2026-12-11-database-oomkilled.md)
+  - [A network policy change cut the website off from its database](docs/postmortems/2026-12-11-network-policy-cut-database.md)
+  - Unplanned: [logs and exec failed on one node after a restart](docs/postmortems/2026-12-11-node-addresses-after-restart.md)
 - [ ] **6.** Diagram, and what Kubernetes added versus Compose
 
 ## Layout
