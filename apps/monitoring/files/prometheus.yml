@@ -1,0 +1,68 @@
+# What Prometheus reads, and from where: a fixed list, every 30 seconds.
+# No service discovery, so Prometheus needs no Kubernetes permissions.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        # Same pod: reached without DNS (see prometheus.yaml).
+        - targets: ["localhost:9093"]
+
+scrape_configs:
+  # Monitoring's own health. If one of these cannot be read, TargetDown.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["localhost:9093"]
+
+  # The state of pods, Deployments, StatefulSets and nodes.
+  - job_name: kube-state-metrics
+    static_configs:
+      - targets: ["kube-state-metrics.monitoring.svc.cluster.local:8080"]
+
+  # Rows inserted into `checks` (is the checker still working?).
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter.statusbr.svc.cluster.local:9187"]
+
+  # Probes. blackbox makes the request and reports whether it worked. The
+  # relabeling turns "target X" into "ask blackbox (localhost:9115) to
+  # probe X", and keeps X as the instance label.
+  - job_name: page
+    metrics_path: /probe
+    params:
+      module: [http_page]
+    static_configs:
+      # Through Traefik, like a visitor: Traefik, Ingress, web and db must
+      # all work for this to pass.
+      - targets: ["http://traefik.kube-system.svc.cluster.local/"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: localhost:9115
+
+  - job_name: dns
+    metrics_path: /probe
+    params:
+      module: [dns_cluster]
+    static_configs:
+      # CoreDNS's fixed address, not a name: looking up where DNS is would
+      # need DNS.
+      - targets: ["10.43.0.10:53"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: localhost:9115

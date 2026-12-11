@@ -3,6 +3,8 @@
 # Approach: block everything, then allow only the connections the app needs.
 #
 #   Traefik --> web --> db <-- checker --> test sites
+#                        ^
+#                        postgres-exporter <-- Prometheus (monitoring namespace)
 #
 # Bonus: the checker can only reach the test sites, so even if the site list
 # were wrong, the cluster could never send a request to a government site.
@@ -16,7 +18,7 @@ spec:
   podSelector: {}
   policyTypes: ["Ingress", "Egress"]
 ---
-# 2. web and checker may look up names (DNS) at CoreDNS.
+# 2. web, checker and postgres-exporter may look up names (DNS) at CoreDNS.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -26,7 +28,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
-        values: ["web", "checker"]
+        values: ["web", "checker", "postgres-exporter"]
   policyTypes: ["Egress"]
   egress:
     - to:
@@ -98,7 +100,8 @@ spec:
         - protocol: TCP
           port: 8080
 ---
-# 5. db: accepts only web and checker. Reaches nothing (default-deny).
+# 5. db: accepts only web, checker and postgres-exporter. Reaches nothing
+# (default-deny).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -116,6 +119,9 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: checker
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres-exporter
       ports:
         - protocol: TCP
           port: 5432
@@ -138,3 +144,35 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+---
+# 7. postgres-exporter: only Prometheus may ask it for metrics; it may only
+# reach the db. (Prometheus lives in another namespace, so both selectors
+# are needed: that namespace AND that pod.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-exporter
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgres-exporter
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 9187
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: db
+      ports:
+        - protocol: TCP
+          port: 5432

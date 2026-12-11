@@ -13,6 +13,8 @@ resources:
   - checker.yaml
   - test-sites.yaml
   - ingress.yaml
+  # Step 7: database statistics for Prometheus.
+  - postgres-exporter.yaml
 
 # ConfigMaps built from files. Kustomize adds a hash of the content to each
 # name, so changing a file changes the name and the pods using it restart
@@ -21,12 +23,14 @@ configMapGenerator:
   - name: sites
     files:
       - files/sites.py
-  # Copied from ../govwatch/db/init (same schema and roles as Compose).
-  # Keep in sync if StatusBR's schema changes.
+  # 01 and 02 are copied from ../govwatch/db/init (same schema and roles as
+  # Compose); keep them in sync if StatusBR's schema changes. 03 is cluster
+  # only (the role Prometheus's exporter uses).
   - name: db-init
     files:
       - files/db-init/01-schema.sql
       - files/db-init/02-roles.sh
+      - files/db-init/03-monitor-role.sh
   - name: test-site
     files:
       - files/test-site/index.html

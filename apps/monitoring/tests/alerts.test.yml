@@ -1,0 +1,213 @@
+# Unit tests for the alert rules: fake metrics in, expected alerts out.
+# Run with scripts/test-monitoring.sh. Times are minutes after the start.
+# A notation like '1x3 0x7' means "1, three more times, then 0, seven more".
+rule_files:
+  - ../files/alerts.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: StatusPageDown fires after 1 minute of failed page loads
+    interval: 30s
+    input_series:
+      # OK until 1m30s, failing from 2m.
+      - series: 'probe_success{job="page", instance="http://traefik.kube-system.svc.cluster.local/"}'
+        values: '1x3 0x7'
+    alert_rule_test:
+      - eval_time: 1m30s
+        alertname: StatusPageDown
+        exp_alerts: []
+      # Failing for 30 s: pending, not firing yet (one bad probe is not an outage).
+      - eval_time: 2m30s
+        alertname: StatusPageDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: StatusPageDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: page
+              instance: http://traefik.kube-system.svc.cluster.local/
+            exp_annotations:
+              summary: The status page is failing for visitors.
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#statuspagedown
+
+  - name: ResultsStale stays quiet while rows arrive, fires about 15 minutes after the last one
+    interval: 1m
+    input_series:
+      # 2 new rows every 5 minutes (two test sites), the last ones at 20m.
+      - series: 'pg_stat_user_tables_n_tup_ins{job="postgres", datname="statusbr", schemaname="public", relname="checks"}'
+        values: '0x4 2x4 4x4 6x4 8x29'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: ResultsStale
+        exp_alerts: []
+      - eval_time: 32m
+        alertname: ResultsStale
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: ResultsStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: postgres
+              datname: statusbr
+              schemaname: public
+              relname: checks
+            exp_annotations:
+              summary: No new check results for about 15 minutes; the page shows old data.
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#resultsstale
+
+  - name: ResultsStale also fires when the row count cannot be read at all
+    interval: 1m
+    input_series:
+      # The exporter's numbers stop at 10m (exporter down, or DNS down).
+      - series: 'pg_stat_user_tables_n_tup_ins{job="postgres", datname="statusbr", schemaname="public", relname="checks"}'
+        values: '0x4 2x4 stale'
+    alert_rule_test:
+      - eval_time: 23m
+        alertname: ResultsStale
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: ResultsStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              relname: checks
+            exp_annotations:
+              summary: No new check results for about 15 minutes; the page shows old data.
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#resultsstale
+
+  - name: ClusterDNSDown fires after 1 minute of failed DNS probes
+    interval: 30s
+    input_series:
+      - series: 'probe_success{job="dns", instance="10.43.0.10:53"}'
+        values: '1x1 0x5'
+    alert_rule_test:
+      - eval_time: 1m30s
+        alertname: ClusterDNSDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: ClusterDNSDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: dns
+              instance: 10.43.0.10:53
+            exp_annotations:
+              summary: Cluster DNS (CoreDNS) is not answering; nothing in the cluster can find anything by name.
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#clusterdnsdown
+
+  - name: NodeNotReady fires after 2 minutes
+    interval: 30s
+    input_series:
+      - series: 'kube_node_status_condition{node="k3d-statusbr-agent-0", condition="Ready", status="true"}'
+        values: '1x1 0x6'
+    alert_rule_test:
+      - eval_time: 2m30s
+        alertname: NodeNotReady
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: NodeNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              node: k3d-statusbr-agent-0
+              condition: Ready
+              status: "true"
+            exp_annotations:
+              summary: Node k3d-statusbr-agent-0 is not Ready.
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#nodenotready
+
+  - name: ContainerOOMKilled fires right after the kill, and clears 10 minutes later
+    interval: 1m
+    input_series:
+      # Killed and restarted at 5m (the database drill).
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="statusbr", pod="db-0", container="postgres", reason="OOMKilled"}'
+        values: '_x4 1x20'
+      - series: 'kube_pod_container_status_restarts_total{namespace="statusbr", pod="db-0", container="postgres"}'
+        values: '0x4 1x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ContainerOOMKilled
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ContainerOOMKilled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: statusbr
+              pod: db-0
+              container: postgres
+              reason: OOMKilled
+            exp_annotations:
+              summary: statusbr/db-0 (postgres) was killed for going over its memory limit.
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#containeroomkilled
+      # Old news after 10 minutes without a new restart.
+      - eval_time: 16m
+        alertname: ContainerOOMKilled
+        exp_alerts: []
+
+  - name: PodCannotStart fires after 3 minutes of a missing image
+    interval: 30s
+    input_series:
+      # Drill 1: an image tag that does not exist.
+      - series: 'kube_pod_container_status_waiting_reason{job="kube-state-metrics", namespace="statusbr", pod="checker-6d64994595-abcde", container="checker", reason="ImagePullBackOff"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 2m30s
+        alertname: PodCannotStart
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: PodCannotStart
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: statusbr
+              pod: checker-6d64994595-abcde
+              container: checker
+              reason: ImagePullBackOff
+            exp_annotations:
+              summary: "statusbr/checker-6d64994595-abcde (checker) cannot start: ImagePullBackOff."
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podcannotstart
+
+  - name: PodRestartingOften fires at the third restart in 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="statusbr", pod="checker-6d64994595-abcde", container="checker"}'
+        values: '0 0 1 2 3 3 3'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PodRestartingOften
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: PodRestartingOften
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: statusbr
+              pod: checker-6d64994595-abcde
+              container: checker
+            exp_annotations:
+              summary: statusbr/checker-6d64994595-abcde (checker) restarted 3 or more times in 15 minutes.
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podrestartingoften
+
+  - name: TargetDown fires after 2 minutes
+    interval: 30s
+    input_series:
+      - series: 'up{job="postgres", instance="postgres-exporter.statusbr.svc.cluster.local:9187"}'
+        values: '1 0x6'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: postgres
+              instance: postgres-exporter.statusbr.svc.cluster.local:9187
+            exp_annotations:
+              summary: Prometheus cannot read postgres (postgres-exporter.statusbr.svc.cluster.local:9187).
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#targetdown

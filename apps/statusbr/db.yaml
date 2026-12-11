@@ -74,6 +74,14 @@ spec:
                 secretKeyRef:
                   name: statusbr-db
                   key: WEB_PASSWORD
+            # For 03-monitor-role.sh (Prometheus). Optional: if the key is
+            # missing, the database still starts; only monitoring fails.
+            - name: MONITOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: statusbr-db
+                  key: MONITOR_PASSWORD
+                  optional: true
           # Ready = accepting connections. Until then, no traffic is sent.
           readinessProbe:
             exec:

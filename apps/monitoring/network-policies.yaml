@@ -1,0 +1,102 @@
+# Network rules for the monitoring namespace. Same approach as statusbr:
+# block everything, then allow only the connections monitoring needs.
+#
+#   prometheus pod --> Traefik --> the status page (probed like a visitor)
+#                 \--> CoreDNS (looking up names, and the DNS probe)
+#                 \--> kube-state-metrics --> Kubernetes API
+#                 \--> postgres-exporter (statusbr namespace)
+#
+# Nothing here can reach the internet: the prober can never be pointed at a
+# government site, and no alert leaves the Mac.
+
+# 1. Default: nothing in, nothing out, for every pod in this namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# 2. The Prometheus pod: only outgoing, to four places. Nothing comes in
+# (people use kubectl port-forward, which does not pass through here).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  policyTypes: ["Egress"]
+  egress:
+    # CoreDNS: names, and the DNS probe itself.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Traefik, the way visitors come in. 8000 is the port inside the
+    # Traefik pod (the Service's port 80 forwards to it).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kube-state-metrics
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: statusbr
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres-exporter
+      ports:
+        - protocol: TCP
+          port: 9187
+---
+# 3. kube-state-metrics: only Prometheus asks it for metrics; it may only
+# reach the Kubernetes API, which listens on the server node (the node
+# network is 172.28.0.0/16, fixed in cluster/k3d.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kube-state-metrics
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kube-state-metrics
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 172.28.0.0/16
+      ports:
+        - protocol: TCP
+          port: 6443

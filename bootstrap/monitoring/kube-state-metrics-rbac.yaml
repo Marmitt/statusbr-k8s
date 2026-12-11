@@ -1,0 +1,42 @@
+# kube-state-metrics reads the state of Kubernetes objects (is this pod
+# waiting? why did that container die? how many CoreDNS copies are
+# running?) and turns it into metrics. It is the only pod in the monitoring
+# namespace that talks to the Kubernetes API, so it is the only one with an
+# identity and permissions.
+#
+# Its official example grants list/watch on ~30 kinds, Secrets included.
+# Listing Secrets returns their contents: that would let it read every
+# password in the cluster. Here: four kinds, read-only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kube-state-metrics
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kube-state-metrics
+rules:
+  # list + watch only: no get by name, no create, update or delete.
+  - apiGroups: [""]
+    resources: ["pods", "nodes"]
+    verbs: ["list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["list", "watch"]
+---
+# ClusterRole + ClusterRoleBinding, not Role + RoleBinding: it must see
+# kube-system too (CoreDNS) and nodes, which belong to no namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kube-state-metrics
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kube-state-metrics
+subjects:
+  - kind: ServiceAccount
+    name: kube-state-metrics
+    namespace: monitoring

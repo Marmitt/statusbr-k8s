@@ -1,0 +1,13 @@
+# Applied by a person, not by Argo CD, because it hands out permissions:
+#   kubectl apply -k bootstrap/monitoring
+#
+# Same rule as for StatusBR: Git commits cannot grant rights through Argo CD.
+# Argo CD's "monitoring" project refuses every RBAC kind and every
+# cluster-wide kind, so a bad commit cannot turn a monitoring pod into a
+# cluster admin. Changes here get read before they are applied.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - kube-state-metrics-rbac.yaml

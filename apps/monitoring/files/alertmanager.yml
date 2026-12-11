@@ -1,0 +1,21 @@
+# Where alerts go: nowhere outside this Mac. Firing alerts are listed at
+# http://localhost:9093 (kubectl port-forward, see the README). Email, chat
+# or a phone app would need a password or webhook (a Secret) and a way out
+# to the internet; that is on the later list.
+route:
+  receiver: local-only
+  # One notification per alert name, not one per pod.
+  group_by: ["alertname"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: local-only
+
+inhibit_rules:
+  # With cluster DNS down, Prometheus cannot find most of its targets by
+  # name, so TargetDown fires for them too. That is a side effect, not a
+  # second problem: hide it while DNS is down, so the cause stands out.
+  - source_matchers: ['alertname="ClusterDNSDown"']
+    target_matchers: ['alertname="TargetDown"']

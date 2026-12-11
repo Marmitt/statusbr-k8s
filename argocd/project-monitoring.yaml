@@ -1,0 +1,28 @@
+# What Argo CD may deploy for monitoring. Tighter than the statusbr project:
+# no cluster-wide kinds at all (not even Namespace), and, as there, no
+# Secret, ServiceAccount, Role or binding. The namespace and the one
+# permission monitoring needs live in bootstrap/monitoring, applied by hand.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  description: Prometheus and alerts for StatusBR on the local cluster
+  sourceRepos:
+    - https://github.com/Marmitt/statusbr-k8s.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+  # clusterResourceWhitelist left out on purpose: none allowed.
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: networking.k8s.io
+      kind: NetworkPolicy

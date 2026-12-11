@@ -1,0 +1,113 @@
+# The alert rules. Each one comes from something that really broke in this
+# project: see the README's release drills and docs/postmortems.
+# What to do when one fires: docs/runbooks.md (linked from every alert).
+# Tested with promtool by scripts/test-monitoring.sh before every push.
+#
+# Two kinds:
+#   symptoms: what a visitor would notice. These matter most, because they
+#             fire whatever the cause, even one nobody thought of.
+#   causes:   point at the broken part, so the fix starts sooner.
+groups:
+  - name: symptoms
+    rules:
+      - alert: StatusPageDown
+        # probe_success is 1 when the page loaded through Traefik with
+        # HTTP 200 and its title, 0 otherwise.
+        expr: probe_success{job="page"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The status page is failing for visitors.
+          runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#statuspagedown
+
+      - alert: ResultsStale
+        # The checker adds rows every 5 minutes, so every 5-minute window
+        # should contain new rows. Fires when none appear for 10 minutes
+        # more: about 15 minutes, 3 missed rounds. The 10 minutes keep one
+        # late round or a restart (of the checker or of Prometheus) quiet.
+        # The second half fires when the count cannot be read at all:
+        # "unknown" is not "fine".
+        expr: |
+          increase(pg_stat_user_tables_n_tup_ins{relname="checks"}[5m]) == 0
+          or
+          absent_over_time(pg_stat_user_tables_n_tup_ins{relname="checks"}[5m])
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: No new check results for about 15 minutes; the page shows old data.
+          runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#resultsstale
+
+  - name: causes
+    rules:
+      - alert: ClusterDNSDown
+        # The blackbox prober asks CoreDNS for a name that always exists.
+        expr: probe_success{job="dns"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Cluster DNS (CoreDNS) is not answering; nothing in the cluster can find anything by name.
+          runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#clusterdnsdown
+
+      - alert: NodeNotReady
+        expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Node {{ $labels.node }} is not Ready.
+          runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#nodenotready
+
+      - alert: ContainerOOMKilled
+        # The last exit was an OOM kill AND it restarted in the last 10
+        # minutes. Without the second half, it would fire until the
+        # container's next exit, possibly for weeks.
+        expr: |
+          kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+          and on (namespace, pod, container)
+          increase(kube_pod_container_status_restarts_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) was killed for going over its memory limit."
+          runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#containeroomkilled
+
+      - alert: PodCannotStart
+        # Waiting for a reason that will not fix itself: a missing image
+        # (drill 1's typo), a missing Secret key, a bad image name. Init
+        # containers too (the checker's wait-for-db).
+        expr: |
+          max by (namespace, pod, container, reason) (
+            kube_pod_container_status_waiting_reason{reason=~"ErrImagePull|ImagePullBackOff|InvalidImageName|CreateContainerConfigError|CreateContainerError"}
+            or
+            kube_pod_init_container_status_waiting_reason{reason=~"ErrImagePull|ImagePullBackOff|InvalidImageName|CreateContainerConfigError|CreateContainerError"}
+          ) == 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) cannot start: {{ $labels.reason }}."
+          runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podcannotstart
+
+      - alert: PodRestartingOften
+        expr: increase(kube_pod_container_status_restarts_total[15m]) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) restarted 3 or more times in 15 minutes."
+          runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podrestartingoften
+
+  - name: monitoring
+    rules:
+      # Who watches the watcher, part 1: a target that cannot be read
+      # means one of the alerts above may be blind.
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Prometheus cannot read {{ $labels.job }} ({{ $labels.instance }}).
+          runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#targetdown
