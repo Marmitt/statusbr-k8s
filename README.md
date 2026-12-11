@@ -14,6 +14,7 @@ StatusBR runs live on one AWS server with Docker Compose, and that is the right 
 - [x] **4. Broken releases on purpose, rolled back with `git revert`:** see [Release drills](#release-drills). Automatic rollback (Argo Rollouts canary) is on the later list
 - [ ] **5.** Break things on purpose (DNS, memory, network policy), one postmortem each. Postmortems so far:
   - [Logs and exec failed on one node after a restart](docs/postmortems/2026-12-11-node-addresses-after-restart.md) (unplanned)
+  - [Cluster DNS down, every page failed for 8 minutes](docs/postmortems/2026-12-11-dns-down.md)
 - [ ] **6.** Diagram, and what Kubernetes added versus Compose
 
 ## Layout
