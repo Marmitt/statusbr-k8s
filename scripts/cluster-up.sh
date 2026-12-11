@@ -14,6 +14,26 @@ fi
 
 if k3d cluster get statusbr >/dev/null 2>&1; then
   echo "Cluster statusbr already exists."
-else
-  k3d cluster create --config cluster/k3d.yaml
+  exit 0
 fi
+
+# A cluster delete leaves the network behind, because the registry is still
+# attached to it. k3d then reuses that network as it is and quietly ignores
+# the fixed address range in k3d.yaml (seen on 11 Dec), so the server node
+# gets no fixed IP. With no cluster, only the registry uses the network:
+# detach it and remove the network, and k3d creates a new one with the range
+# and reattaches the registry.
+if docker network inspect k3d-statusbr >/dev/null 2>&1; then
+  docker network disconnect k3d-statusbr k3d-statusbr-registry 2>/dev/null || true
+  docker network rm k3d-statusbr >/dev/null
+fi
+
+k3d cluster create --config cluster/k3d.yaml
+
+# Check the server node really got its fixed IP.
+pinned=$(docker inspect -f '{{with index .NetworkSettings.Networks "k3d-statusbr"}}{{if .IPAMConfig}}{{.IPAMConfig.IPv4Address}}{{end}}{{end}}' k3d-statusbr-server-0)
+if [ -z "$pinned" ]; then
+  echo "WARNING: the server node has no fixed IP; see the subnet comment in cluster/k3d.yaml." >&2
+  exit 1
+fi
+echo "Server node fixed at $pinned."

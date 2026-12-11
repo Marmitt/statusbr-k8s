@@ -16,6 +16,14 @@ agents: 1
 # local kubectl client (kubectl supports one minor version either way).
 image: rancher/k3s:v1.36.7-k3s1
 
+# A fixed address range, so k3d gives every node a fixed IP. Without it,
+# Docker hands out IPs in start order, and on 11 Dec the two nodes came back
+# with each other's addresses: k3s still had the old ones, and `kubectl logs`
+# to the server node failed with "certificate is valid for .5, not .4".
+# The range only exists inside Docker Desktop's VM (unused by the other
+# Docker networks here: 172.17 and 172.18).
+subnet: "172.28.0.0/16"
+
 # The Kubernetes API listens on localhost only. k3d's default is every
 # network interface, which would let other devices on the Wi-Fi reach it.
 kubeAPI:

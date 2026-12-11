@@ -37,6 +37,8 @@ scripts/create-db-secret.sh  # once Argo CD has created the namespace
 open http://localhost:8080
 ```
 
+Tested on 11 Dec: the cluster deleted and rebuilt from this repo, the page loaded again **3 minutes 28 seconds** later (StatusBR's images were already in the local registry; Argo CD's were downloaded again). Everything except the database contents and its passwords comes back from Git.
+
 ## Release drills
 
 Three broken releases, shipped on purpose through Git like any other release. A script requested the page every half second during each one, the way a user refreshing it would.
