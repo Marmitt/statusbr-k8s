@@ -70,7 +70,7 @@ spec:
               app.kubernetes.io/name: db
       ports:
         - protocol: TCP
-          port: 5432
+          port: 5433
 ---
 # 4. checker: may only reach the db and the test sites. Nothing comes in.
 apiVersion: networking.k8s.io/v1
