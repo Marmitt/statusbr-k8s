@@ -58,8 +58,11 @@ spec:
             - --datasource.pass-file=/etc/monitor/password
             - --collection-timeout=5s
             # Only two collectors: row counts per table and database size.
-            # The others need wider rights (pg_monitor) that monitor lacks.
+            # Most others need wider rights (pg_monitor) that monitor
+            # lacks; "roles" would publish every role's name, not needed.
+            # (The README does not list every collector: `--help` does.)
             - --disable-default-metrics
+            - --no-collector.roles
             - --no-collector.locks
             - --no-collector.replication
             - --no-collector.replication_slots
