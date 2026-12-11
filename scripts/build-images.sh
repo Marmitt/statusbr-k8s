@@ -7,7 +7,9 @@
 # Terraform state, no local leftovers). So the tag, the commit id, always
 # means exactly one version of the code. Never "latest".
 set -euo pipefail
-SRC="$(cd "$(dirname "$0")/../../govwatch" && pwd)"
+# StatusBR's source: ../govwatch next to this repo, or wherever GOVWATCH_DIR
+# points (for example while the two folders live in different places).
+SRC="$(cd "${GOVWATCH_DIR:-$(dirname "$0")/../../govwatch}" && pwd)"
 REGISTRY=localhost:5001
 
 if [ -n "$(git -C "$SRC" status --porcelain)" ]; then

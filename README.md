@@ -4,7 +4,36 @@
 
 ## Why Kubernetes? StatusBR doesn't need it
 
-StatusBR runs live on one AWS server with Docker Compose, and that is the right size for it. This project exists to practise Kubernetes, GitOps and incident response on a real app instead of a toy one. What Kubernetes added compared with Compose, and what it cost, will be written up at the end.
+StatusBR runs live on one AWS server with Docker Compose, and that is the right size for it. This project exists to practise Kubernetes, GitOps and incident response on a real app instead of a toy one. What Kubernetes added, and what it cost, is measured in [Kubernetes versus Compose](#kubernetes-versus-compose).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph mac["Mac: everything on localhost only"]
+    browser["Browser<br/>localhost:8080"]
+    registry["Image registry<br/>localhost:5001"]
+  end
+  github["GitHub<br/>this repo"]
+  subgraph cluster["k3s cluster through k3d: 1 server node, 1 agent node"]
+    traefik["Traefik<br/>ingress"]
+    argocd["Argo CD"]
+    subgraph ns["namespace statusbr: Pod Security restricted, network deny by default"]
+      web["web x2<br/>Deployment"]
+      db[("db-0<br/>Postgres StatefulSet<br/>1 Gi volume")]
+      checker["checker x1<br/>Deployment, Recreate"]
+      sites["test-site-a, test-site-b<br/>fake sites to check"]
+    end
+  end
+  browser --> traefik --> web --> db
+  checker --> db
+  checker --> sites
+  argocd -->|reads apps/statusbr every 3 min| github
+  argocd -->|applies it| ns
+  registry -.->|StatusBR images| ns
+```
+
+Solid arrows inside the namespace are the only connections the network policies allow. Argo CD pulls from GitHub; nothing on the internet can reach the cluster.
 
 ## Status
 
@@ -17,7 +46,63 @@ StatusBR runs live on one AWS server with Docker Compose, and that is the right 
   - [The database was killed for using too much memory](docs/postmortems/2026-12-11-database-oomkilled.md)
   - [A network policy change cut the website off from its database](docs/postmortems/2026-12-11-network-policy-cut-database.md)
   - Unplanned: [logs and exec failed on one node after a restart](docs/postmortems/2026-12-11-node-addresses-after-restart.md)
-- [ ] **6.** Diagram, and what Kubernetes added versus Compose
+- [x] **6. This README:** [diagram](#how-it-fits-together), [Kubernetes versus Compose](#kubernetes-versus-compose), [a 5-minute demo](#demo-in-5-minutes)
+
+## Kubernetes versus Compose
+
+The same app, measured both ways: Docker Compose on the live AWS server, Kubernetes here.
+
+**What Kubernetes gave:**
+
+| | Compose (live on AWS) | Kubernetes (this repo) |
+|---|---|---|
+| A release | GitHub Actions tells the server to run `docker compose up` (push) | A commit; Argo CD applies it (pull) |
+| A broken release | Replaces the containers, waits up to 3 minutes for their health checks, and if they fail, **rolls back to the previous commit by itself** and turns the pipeline red. The site is down while that happens | Old pods keep serving until new ones pass their probes: [drill 1](#release-drills) kept 1057 of 1057 page loads working. But Kubernetes does **not** roll back by itself: a bad release just stalls until someone reverts it |
+| Rollback | Automatic in the deploy script | `git revert` by hand, live 3 to 10 seconds after the push |
+| A change made by hand | Stays until the next deploy | Undone by Argo CD in about a second |
+| Network rules | One shared network for all containers | A per-pod allow-list; anything else is refused |
+| Rebuild from nothing | Terraform builds a new server, then a deploy | The whole cluster from this repo in 3 min 28 s |
+
+**What it cost:**
+
+| | Compose | Kubernetes |
+|---|---|---|
+| Config to read and maintain | 116 lines | 737 lines (640 app, 97 Argo CD) |
+| RAM for an app that uses about 190 MiB | The app plus Docker | About 2.1 GB: k3s itself, CoreDNS and Traefik, and Argo CD (350 MiB, more than the app) |
+| New ways to break | | DNS, node addresses and certificates, network policies ([postmortems](#status)) |
+| Dashboards you can trust | Container up = app up, mostly | "Synced" and "Healthy" were green during two outages |
+
+The two release models are mirror images: the live deploy has automatic rollback but a short outage; Kubernetes has no outage but a manual rollback. Getting both needs a canary with automatic analysis (Argo Rollouts), which is on the later list.
+
+**Verdict:** for three containers on one server, Compose is the better tool, and the live StatusBR stays on it. Kubernetes starts to pay for itself with many services, several machines, a team that deploys often, and a need for releases that cannot take the site down.
+
+## Demo in 5 minutes
+
+With the cluster running (see [Run it](#run-it)), each step shows one idea:
+
+```sh
+# 1. The app, served through Traefik
+open http://localhost:8080
+
+# 2. Self-healing from Git: remove a web pod by hand and watch Argo CD put it back
+kubectl -n statusbr scale deployment web --replicas=1
+kubectl -n statusbr get pods -l app.kubernetes.io/name=web -w
+
+# 3. The network allow-list: the checker may not reach the internet
+kubectl -n statusbr exec deploy/checker -- python -c "import httpx; httpx.get('http://example.com', timeout=3)"
+#    -> httpx.ConnectError: [Errno 111] Connection refused
+
+# 4. Pod Security: a pod that wants to run as root is refused before it exists
+kubectl -n statusbr run root-test --image=busybox --dry-run=server --overrides='{"spec":{"securityContext":{"runAsUser":0}}}'
+#    -> violates PodSecurity "restricted:latest"
+
+# 5. The release history is the Git history: broken releases and their reverts
+git log --oneline --grep='broken on purpose' --grep='Revert'
+
+# 6. The Argo CD dashboard (copy the password to the clipboard; it is never printed)
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d | pbcopy
+kubectl -n argocd port-forward svc/argocd-server 8443:443   # then https://localhost:8443, user admin
+```
 
 ## Layout
 
@@ -27,10 +112,11 @@ StatusBR runs live on one AWS server with Docker Compose, and that is the right 
 | `apps/statusbr/` | StatusBR as Kubernetes manifests (kustomize) |
 | `argocd/` | Argo CD install, the project that limits it, and the app it syncs |
 | `scripts/` | Create the cluster, build the images, generate the database passwords |
+| `docs/postmortems/` | One write-up per incident: impact, timeline, cause, action items |
 
 ## Run it
 
-Needs Docker Desktop, [k3d](https://k3d.io) and kubectl. Clone StatusBR next to this repo as `../govwatch`, and check out the commit named in `apps/statusbr/kustomization.yaml` (`newTag`).
+Needs Docker Desktop, [k3d](https://k3d.io) and kubectl. Clone StatusBR next to this repo as `../govwatch` (or point `GOVWATCH_DIR` at it), and check out the commit named in `apps/statusbr/kustomization.yaml` (`newTag`).
 
 ```sh
 scripts/cluster-up.sh        # local registry + cluster
