@@ -15,6 +15,7 @@ StatusBR runs live on one AWS server with Docker Compose, and that is the right 
 - [ ] **5.** Break things on purpose (DNS, memory, network policy), one postmortem each. Postmortems so far:
   - [Logs and exec failed on one node after a restart](docs/postmortems/2026-12-11-node-addresses-after-restart.md) (unplanned)
   - [Cluster DNS down, every page failed for 8 minutes](docs/postmortems/2026-12-11-dns-down.md)
+  - [The database was killed for using too much memory](docs/postmortems/2026-12-11-database-oomkilled.md)
 - [ ] **6.** Diagram, and what Kubernetes added versus Compose
 
 ## Layout
