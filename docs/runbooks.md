@@ -6,7 +6,7 @@ What to do when an alert fires. Every alert in [`apps/monitoring/files/alerts.ym
 
 1. **What do I see?** Check the symptom yourself: the page, `/healthz`, `kubectl get pods`.
 2. **What changed?** Argo CD's last sync, `git log -3 --stat`, recent events. Most incidents in this project came from a change.
-3. **What do the logs say?** Then read the error itself: *not known* (DNS answered "no such name"), *temporary failure* (DNS did not answer), *refused* (nothing listening), *timeout* (something in the way, like a network policy).
+3. **What do the logs say?** Then read the error itself: *not known* (DNS answered "no such name"), *temporary failure* (DNS did not answer), *refused* (something said no: nothing listening, or a network policy, because k3s rejects blocked connections), *timeout* (nobody answered: a network plugin that drops traffic, or a host that is down).
 
 Restore service first (usually `git revert` and push), investigate after.
 
@@ -101,7 +101,7 @@ If `TargetDown` for `postgres` fires too, the count cannot be read: check `postg
 
 **Means:** Prometheus has not been able to read a target for 2 minutes, so one of the alerts above may be blind.
 
-**First checks:** http://localhost:9090/targets shows the error. `no such host` means DNS, `connection refused` means the pod is down, `context deadline exceeded` usually means a network policy is in the way.
+**First checks:** http://localhost:9090/targets shows the error. `no such host` means DNS; `connection refused` means the pod is down or a network policy rejects the connection (k3s rejects, see the [network policy postmortem](postmortems/2026-12-11-network-policy-cut-database.md)); `context deadline exceeded` means nothing answered.
 
 Hidden while `ClusterDNSDown` fires (the same outage, seen from another side).
 
