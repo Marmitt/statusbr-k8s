@@ -39,7 +39,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 999 # appuser, created by StatusBR's Dockerfile
+        runAsUser: 999 # appuser in the StatusBR image
         runAsGroup: 999
         seccompProfile:
           type: RuntimeDefault
