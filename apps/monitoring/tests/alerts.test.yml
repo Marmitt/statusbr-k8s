@@ -173,8 +173,10 @@ tests:
   - name: PodRestartingOften fires at the third restart in 15 minutes
     interval: 1m
     input_series:
-      - series: 'kube_pod_container_status_restarts_total{namespace="statusbr", pod="checker-6d64994595-abcde", container="checker"}'
+      - series: 'kube_pod_container_status_restarts_total{namespace="statusbr", pod="checker-6d64994595-abcde", container="checker", uid="u1"}'
         values: '0 0 1 2 3 3 3'
+      - series: 'kube_pod_info{namespace="statusbr", pod="checker-6d64994595-abcde", uid="u1", node="k3d-statusbr-agent-0"}'
+        values: '1x6'
     alert_rule_test:
       - eval_time: 3m
         alertname: PodRestartingOften
@@ -187,9 +189,36 @@ tests:
               namespace: statusbr
               pod: checker-6d64994595-abcde
               container: checker
+              uid: u1
             exp_annotations:
               summary: statusbr/checker-6d64994595-abcde (checker) restarted 3 or more times in 15 minutes.
               runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podrestartingoften
+
+  - name: PodRestartingOften ends when the restarting pod is gone, not 15 minutes later
+    # Live runs S02 and S06: the fix replaced the pod, yet the alert stayed
+    # for 6 and 11 more minutes, counting the deleted pod's old samples.
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="statusbr", pod="web-865b7b4d75-lnlpr", container="web", uid="u2"}'
+        values: '0 0 1 2 3 3 3 stale'
+      - series: 'kube_pod_info{namespace="statusbr", pod="web-865b7b4d75-lnlpr", uid="u2", node="k3d-statusbr-server-0"}'
+        values: '1x6 stale'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PodRestartingOften
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: statusbr
+              pod: web-865b7b4d75-lnlpr
+              container: web
+              uid: u2
+            exp_annotations:
+              summary: statusbr/web-865b7b4d75-lnlpr (web) restarted 3 or more times in 15 minutes.
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podrestartingoften
+      - eval_time: 9m
+        alertname: PodRestartingOften
+        exp_alerts: []
 
   - name: TargetDown fires after 2 minutes
     interval: 30s

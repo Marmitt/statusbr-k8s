@@ -95,7 +95,13 @@ groups:
           runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podcannotstart
 
       - alert: PodRestartingOften
-        expr: increase(kube_pod_container_status_restarts_total[15m]) >= 3
+        # Only pods that still exist: increase() over 15 minutes keeps
+        # counting a deleted pod's old samples, so without the second half
+        # the alert outlived the fix by 6 to 11 minutes (live runs S02, S06).
+        expr: |
+          increase(kube_pod_container_status_restarts_total[15m]) >= 3
+          and on (namespace, pod, uid)
+          kube_pod_info
         labels:
           severity: warning
         annotations:
