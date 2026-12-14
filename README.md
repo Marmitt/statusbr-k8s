@@ -202,6 +202,7 @@ Also learned:
 - **A second OOM kill 6 minutes later kept the database down 14 s instead of 4 s.** Kubernetes waits longer before each restart of a container that keeps failing (back-off). The page probe, every 30 s, missed it: a probe's interval is the shortest outage it can see.
 - **When the laptop slept, monitoring went silent with everything else**, and nothing said so. On a real server that silence is "the whole cluster is down", which is why a dead man's switch outside the cluster is first on the [later](#later) list.
 - **One pod for Prometheus, the prober and Alertmanager**, talking over localhost: with DNS down, the "DNS is down" alert must still reach Alertmanager. In production Alertmanager runs separately, as several copies, outside the cluster it watches.
+- **Replaying failures later found three bugs here** ([StatusBR Advisor](https://github.com/Marmitt/statusbr-advisor)'s live runs, 14 Dec 2026): PodCannotStart flapped while an image pull kept failing (it grouped by a reason that alternates on every retry); PodRestartingOften stayed 6 to 11 minutes after the fix (it still counted the deleted pod's old samples); and the runbook read "connection refused" as "nothing listening", but k3s network policies refuse too. All three fixed; each alert fix came with a unit test that failed on the old rule.
 - **Alerts stay on this Mac** (http://localhost:9093): sending them out needs a Secret and a way out to the internet.
 
 ## Being a good neighbour
