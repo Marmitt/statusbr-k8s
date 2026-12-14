@@ -8,7 +8,7 @@ metadata:
   labels:
     app.kubernetes.io/name: web
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
   rules:
     - http:
         paths:
