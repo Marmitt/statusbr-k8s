@@ -61,7 +61,7 @@ spec:
       containers:
         - name: checker
           image: statusbr-app
-          command: ["python", "checker.py", "--loop"]
+          command: ["python", "-u", "checker", "--loop"]
           env:
             - name: POSTGRES_HOST
               value: db
