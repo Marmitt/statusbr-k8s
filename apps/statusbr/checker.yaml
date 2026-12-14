@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: checker
 spec:
   # Exactly one: two checkers would check every site twice as often.
-  replicas: 1
+  replicas: 0
   strategy:
     # Recreate stops the old checker before starting the new one. A rolling
     # update would briefly run two, breaking the politeness rule.
