@@ -53,7 +53,7 @@ spec:
           # bytes, so a re-pushed tag cannot change what runs.
           image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1@sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615
           args:
-            - --datasource.uri=db:5432/statusbr?sslmode=disable
+            - --datasource.uri=db:5433/statusbr?sslmode=disable
             # The password is read from a file, never from a flag.
             - --datasource.pass-file=/etc/monitor/password
             - --collection-timeout=5s
