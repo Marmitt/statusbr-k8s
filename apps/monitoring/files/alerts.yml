@@ -78,8 +78,11 @@ groups:
         # Waiting for a reason that will not fix itself: a missing image
         # (drill 1's typo), a missing Secret key, a bad image name. Init
         # containers too (the checker's wait-for-db).
+        # Not grouped by reason: a failing pull flips between ErrImagePull
+        # and ImagePullBackOff every retry, and each flip would restart the
+        # 3-minute timer (the alert flapped; found in a live run, S01).
         expr: |
-          max by (namespace, pod, container, reason) (
+          max by (namespace, pod, container) (
             kube_pod_container_status_waiting_reason{reason=~"ErrImagePull|ImagePullBackOff|InvalidImageName|CreateContainerConfigError|CreateContainerError"}
             or
             kube_pod_init_container_status_waiting_reason{reason=~"ErrImagePull|ImagePullBackOff|InvalidImageName|CreateContainerConfigError|CreateContainerError"}
@@ -88,7 +91,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) cannot start: {{ $labels.reason }}."
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) cannot start: it is waiting on its image or its configuration."
           runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podcannotstart
 
       - alert: PodRestartingOften

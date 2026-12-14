@@ -166,9 +166,8 @@ tests:
               namespace: statusbr
               pod: checker-6d64994595-abcde
               container: checker
-              reason: ImagePullBackOff
             exp_annotations:
-              summary: "statusbr/checker-6d64994595-abcde (checker) cannot start: ImagePullBackOff."
+              summary: "statusbr/checker-6d64994595-abcde (checker) cannot start: it is waiting on its image or its configuration."
               runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podcannotstart
 
   - name: PodRestartingOften fires at the third restart in 15 minutes
@@ -211,3 +210,26 @@ tests:
             exp_annotations:
               summary: Prometheus cannot read postgres (postgres-exporter.statusbr.svc.cluster.local:9187).
               runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#targetdown
+
+  - name: PodCannotStart keeps firing while the reason alternates (seen live, S01)
+    interval: 30s
+    input_series:
+      # A failing pull flips the reason every retry; each reason is its own
+      # series, and kube-state-metrics drops the old one (a stale marker).
+      # The pattern is the one measured on 14 Dec 2026, every 30 s.
+      - series: 'kube_pod_container_status_waiting_reason{job="kube-state-metrics", namespace="statusbr", pod="web-5c974f4cf7-6r6d9", container="web", reason="ErrImagePull"}'
+        values: '1 stale _ 1 stale _ 1 stale _ _ _ _ 1 stale _ _ _ _ _ _'
+      - series: 'kube_pod_container_status_waiting_reason{job="kube-state-metrics", namespace="statusbr", pod="web-5c974f4cf7-6r6d9", container="web", reason="ImagePullBackOff"}'
+        values: '_ 1 1 stale 1 1 stale 1 1 1 1 1 stale 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PodCannotStart
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: statusbr
+              pod: web-5c974f4cf7-6r6d9
+              container: web
+            exp_annotations:
+              summary: "statusbr/web-5c974f4cf7-6r6d9 (web) cannot start: it is waiting on its image or its configuration."
+              runbook_url: https://github.com/Marmitt/statusbr-k8s/blob/main/docs/runbooks.md#podcannotstart
