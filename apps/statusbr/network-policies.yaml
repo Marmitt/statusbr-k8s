@@ -118,9 +118,6 @@ spec:
               app.kubernetes.io/name: web
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: checker
-        - podSelector:
-            matchLabels:
               app.kubernetes.io/name: postgres-exporter
       ports:
         - protocol: TCP
