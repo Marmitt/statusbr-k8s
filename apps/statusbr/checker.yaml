@@ -76,7 +76,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: statusbr-db
-                  key: CHECKER_PASSWORD
+                  key: CHECKER_PASS
           # No probes: the checker serves nothing, so there is nothing to ask.
           # If it crashes, the container exits and Kubernetes restarts it.
           # Known gap: a checker that hangs without exiting is not noticed.
